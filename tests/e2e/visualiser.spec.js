@@ -135,11 +135,15 @@ test.describe('G-Code Visualizer E2E (dev server)', () => {
         expect(pixelStats.black).toBeGreaterThan(500);
         expect(pixelStats.white).toBeGreaterThan(100000);
 
-        // Verify Export Gcode button downloads enriched .nc file with 512 HEX comment lines
+        // Verify Export PLC miniature toggle is checked by default (ON)
+        const exportToggle = page.locator('#export-plc-toggle');
+        await expect(exportToggle).toBeChecked();
+
+        // Verify Export Gcode button (toggle ON) downloads enriched .nc file with 512 HEX comment lines
         const downloadPromise = page.waitForEvent('download');
         await page.click('#export-gcode-btn');
         const download = await downloadPromise;
-        expect(download.suggestedFilename()).toMatch(/\.nc$/);
+        expect(download.suggestedFilename()).toBe('toolpath-plc.nc');
         const downloadedPath = await download.path();
         const exportedText = readFileSync(downloadedPath, 'utf-8');
         const exportedLines = exportedText.split('\n');
@@ -147,6 +151,21 @@ test.describe('G-Code Visualizer E2E (dev server)', () => {
         expect(exportedLines[513]).toBe('(PLC_PREVIEW_END)');
         expect(exportedLines[1]).toMatch(/^\([0-9A-F]{64}\)$/);
         expect(exportedText).toContain('(Lesa2-BackPanel)');
+
+        // Toggle OFF and verify Export Gcode downloads .nc without PLC miniature
+        await page.locator('label[for="export-plc-toggle"]').click();
+        await expect(exportToggle).not.toBeChecked();
+
+        const downloadNoPlcPromise = page.waitForEvent('download');
+        await page.click('#export-gcode-btn');
+        const downloadNoPlc = await downloadNoPlcPromise;
+        expect(downloadNoPlc.suggestedFilename()).toBe('toolpath.nc');
+        const downloadedNoPlcPath = await downloadNoPlc.path();
+        const exportedNoPlcText = readFileSync(downloadedNoPlcPath, 'utf-8');
+        expect(exportedNoPlcText).not.toContain('PLC_PREVIEW_BEGIN');
+        expect(exportedNoPlcText).not.toContain('PLC_PREVIEW_END');
+        expect(exportedNoPlcText).toContain('(Lesa2-BackPanel)');
+        expect(exportedNoPlcText).toContain('M02');
 
         expect(errors).toEqual([]);
     });

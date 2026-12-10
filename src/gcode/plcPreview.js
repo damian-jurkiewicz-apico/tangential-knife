@@ -163,11 +163,16 @@ export function stripPlcHeader(gcodeText) {
 }
 
 /**
- * Returns the full G-code text enriched with the 1-bit 256x512 HEX preview header.
+ * Returns the exported G-code text, optionally enriched with the 1-bit 256x512 HEX preview header.
+ * When `options.includePlcMiniature` is false, any existing PLC preview header is stripped.
  */
-export function buildExportGCode(gcodeText, segments) {
+export function buildExportGCode(gcodeText, segments, options = {}) {
+    const includePlcMiniature = options.includePlcMiniature ?? true;
+    const body = stripPlcHeader(gcodeText || '');
+    if (!includePlcMiniature) {
+        return body;
+    }
     const bitmap = generatePlcBitmap(segments);
     const header = formatPlcHeader(bitmap.hexLines);
-    const body = stripPlcHeader(gcodeText || '');
     return `${header}\n${body}`;
 }

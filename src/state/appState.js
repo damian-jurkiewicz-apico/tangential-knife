@@ -39,5 +39,8 @@ export function createAppState() {
             minLine: 0,
             maxLine: 0,
         },
+        export: {
+            includePlcMiniature: true,
+        },
     };
 }

@@ -82,4 +82,22 @@ describe('plcPreview (256x512 1-bit BMP HEX header, white bg / black contour)', 
         expect(parsedAfter.stats).toEqual(parsedBefore.stats);
         expect(parsedAfter.segments.length).toBe(parsedBefore.segments.length);
     });
+
+    it('exports G-code without PLC miniature when includePlcMiniature is false and strips existing header', () => {
+        const parsed = parseGCodeText(sampleGCode, { airThreshold: 10 });
+        const withHeader = buildExportGCode(sampleGCode, parsed.segments, { includePlcMiniature: true });
+        expect(withHeader).toContain(PLC_HEADER_BEGIN);
+
+        const withoutHeader = buildExportGCode(sampleGCode, parsed.segments, { includePlcMiniature: false });
+        expect(withoutHeader).not.toContain('PLC_PREVIEW_BEGIN');
+        expect(withoutHeader).not.toContain('PLC_PREVIEW_END');
+        expect(withoutHeader).toContain('(Lesa2-BackPanel)');
+        expect(withoutHeader).toContain('M02');
+
+        // Also strips header if input already contained a PLC miniature
+        const strippedFromEnriched = buildExportGCode(withHeader, parsed.segments, { includePlcMiniature: false });
+        expect(strippedFromEnriched).not.toContain('PLC_PREVIEW_BEGIN');
+        expect(strippedFromEnriched).not.toContain('PLC_PREVIEW_END');
+        expect(strippedFromEnriched).toBe(withoutHeader);
+    });
 });

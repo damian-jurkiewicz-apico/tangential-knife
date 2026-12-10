@@ -12,15 +12,15 @@ import { FileLoader } from './ui/FileLoader.js';
 import { SidebarController } from './ui/SidebarController.js';
 import { PlcPreviewWidget } from './ui/PlcPreviewWidget.js';
 
-function getExportFileName(sourceName) {
-    if (!sourceName) return 'toolpath-plc.nc';
-    const dotIdx = sourceName.lastIndexOf('.');
-    if (dotIdx > 0) {
-        const base = sourceName.slice(0, dotIdx);
-        const ext = sourceName.slice(dotIdx);
-        return `${base}-plc${ext}`;
+function getExportFileName(sourceName, includePlcMiniature = true) {
+    if (!sourceName) {
+        return includePlcMiniature ? 'toolpath-plc.nc' : 'toolpath.nc';
     }
-    return `${sourceName}-plc.nc`;
+    const dotIdx = sourceName.lastIndexOf('.');
+    const rawBase = dotIdx > 0 ? sourceName.slice(0, dotIdx) : sourceName;
+    const ext = dotIdx > 0 ? sourceName.slice(dotIdx) : '.nc';
+    const cleanBase = rawBase.replace(/-plc$/i, '');
+    return includePlcMiniature ? `${cleanBase}-plc${ext}` : `${cleanBase}${ext}`;
 }
 
 function downloadTextFile(filename, content) {
@@ -136,14 +136,25 @@ function initApp() {
     });
 
     const exportBtn = document.getElementById('export-gcode-btn');
+    const exportPlcToggle = document.getElementById('export-plc-toggle');
+    if (exportPlcToggle) {
+        state.export.includePlcMiniature = exportPlcToggle.checked;
+        exportPlcToggle.addEventListener('change', () => {
+            state.export.includePlcMiniature = exportPlcToggle.checked;
+        });
+    }
+
     exportBtn.addEventListener('click', () => {
         const rawText = state.gcode.rawText || textarea.value;
         if (!rawText.trim() || !state.gcode.lastParsed) {
             sidebar.showToast('Najpierw wczytaj lub wklej G-code.');
             return;
         }
-        const exportedContent = buildExportGCode(rawText, state.gcode.lastParsed.segments);
-        const exportName = getExportFileName(state.gcode.fileName);
+        const includePlcMiniature = state.export.includePlcMiniature;
+        const exportedContent = buildExportGCode(rawText, state.gcode.lastParsed.segments, {
+            includePlcMiniature,
+        });
+        const exportName = getExportFileName(state.gcode.fileName, includePlcMiniature);
         downloadTextFile(exportName, exportedContent);
         sidebar.showToast(`Wyeksportowano: ${exportName}`);
     });
