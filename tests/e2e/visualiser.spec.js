@@ -115,6 +115,39 @@ test.describe('G-Code Visualizer E2E (dev server)', () => {
         });
         await expect(page.locator('#slider-start-val')).toHaveText('11');
 
+        // Verify PLC Preview miniature widget rendered 256x512 white bg / black FEED_XY contour
+        await expect(page.locator('#plc-preview-panel')).toBeVisible();
+        await expect(page.locator('#plc-preview-meta')).toContainText('FEED_XY:');
+        await expect(page.locator('#plc-preview-meta')).toContainText('16384 B');
+        const pixelStats = await page.locator('#plc-preview-canvas').evaluate((canvas) => {
+            const ctx = canvas.getContext('2d');
+            const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+            let black = 0;
+            let white = 0;
+            for (let i = 0; i < data.length; i += 4) {
+                if (data[i] === 0 && data[i + 1] === 0 && data[i + 2] === 0) black++;
+                else if (data[i] === 255 && data[i + 1] === 255 && data[i + 2] === 255) white++;
+            }
+            return { width: canvas.width, height: canvas.height, black, white };
+        });
+        expect(pixelStats.width).toBe(256);
+        expect(pixelStats.height).toBe(512);
+        expect(pixelStats.black).toBeGreaterThan(500);
+        expect(pixelStats.white).toBeGreaterThan(100000);
+
+        // Verify Export Gcode button downloads enriched .nc file with 512 HEX comment lines
+        const downloadPromise = page.waitForEvent('download');
+        await page.click('#export-gcode-btn');
+        const download = await downloadPromise;
+        expect(download.suggestedFilename()).toMatch(/\.nc$/);
+        const downloadedPath = await download.path();
+        const exportedText = readFileSync(downloadedPath, 'utf-8');
+        const exportedLines = exportedText.split('\n');
+        expect(exportedLines[0]).toBe('(PLC_PREVIEW_BEGIN 256x512 1BPP HEX)');
+        expect(exportedLines[513]).toBe('(PLC_PREVIEW_END)');
+        expect(exportedLines[1]).toMatch(/^\([0-9A-F]{64}\)$/);
+        expect(exportedText).toContain('(Lesa2-BackPanel)');
+
         expect(errors).toEqual([]);
     });
 });

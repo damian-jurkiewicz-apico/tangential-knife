@@ -28,8 +28,10 @@ export function createAppState() {
         },
         gcode: {
             rawText: '',
+            fileName: '',
             lines: [],
             totalLines: 0,
+            lastParsed: null,
             selectedLineText: '',
             selectedLineIndex: -1,
         },

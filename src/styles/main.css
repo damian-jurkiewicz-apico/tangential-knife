@@ -131,6 +131,15 @@ input[type="file"] {
     background: #b45309;
 }
 
+.btn-export {
+    margin-top: 8px;
+    background: #2d8a4e;
+}
+
+.btn-export:hover {
+    background: #35a85f;
+}
+
 .checkbox-container {
     display: flex;
     align-items: center;
@@ -326,6 +335,58 @@ textarea {
 
 .pad-btn:active {
     background: #1177bb;
+}
+
+#plc-preview-panel {
+    position: absolute;
+    bottom: 20px;
+    right: 20px;
+    background: rgba(0, 0, 0, 0.85);
+    padding: 8px;
+    border-radius: 8px;
+    border: 1px solid #444;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    user-select: none;
+}
+
+.plc-preview-header {
+    width: 128px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 10px;
+    font-weight: 700;
+    color: #ddd;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+}
+
+.plc-preview-dims {
+    color: #4ec9b0;
+    font-weight: 600;
+    text-transform: none;
+}
+
+#plc-preview-canvas {
+    width: 128px;
+    height: 256px;
+    display: block;
+    background: #fff;
+    border: 1px solid #555;
+}
+
+.plc-preview-meta {
+    width: 128px;
+    font-size: 10px;
+    color: #888;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 #slider-bar {

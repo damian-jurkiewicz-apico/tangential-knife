@@ -13,6 +13,7 @@
         <button class="btn" id="load-file-btn">Load .nc / .gcode file</button>
         <input type="file" id="file-input-fallback" accept=".nc,.gcode,.tap,.txt">
         <button class="btn btn-secondary btn-reload" id="reload-file-btn">Reload file</button>
+        <button class="btn btn-export" id="export-gcode-btn">Export Gcode</button>
     </div>
 
     <div class="panel-section">
@@ -164,6 +165,14 @@
             <div></div>
             <button class="pad-btn" data-rotate-x="0" data-rotate-y="15" title="Rotate Down">▼</button>
             <div></div>
+        </div>
+        <div id="plc-preview-panel">
+            <div class="plc-preview-header">
+                <span>PLC Preview</span>
+                <span class="plc-preview-dims">256×512</span>
+            </div>
+            <canvas id="plc-preview-canvas" width="256" height="512"></canvas>
+            <div class="plc-preview-meta" id="plc-preview-meta">No FEED_XY</div>
         </div>
     </div>
 

@@ -21,7 +21,7 @@ export class FileLoader {
             const file = await handle.getFile();
             const text = await file.text();
             this.textarea.value = text;
-            this.onLoadGCode(text);
+            this.onLoadGCode(text, file.name);
             return true;
         } catch (error) {
             console.error('Błąd odczytu pliku:', error);
@@ -74,7 +74,7 @@ export class FileLoader {
                 if (!file) return;
                 const text = await file.text();
                 this.textarea.value = text;
-                this.onLoadGCode(text);
+                this.onLoadGCode(text, file.name);
                 this.onToast('Plik załadowany pomyślnie!');
                 this.fileInput.value = '';
             });

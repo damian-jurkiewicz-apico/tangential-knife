@@ -1,6 +1,7 @@
 import './styles/main.css';
 import { createAppState } from './state/appState.js';
 import { parseGCodeText } from './gcode/parser.js';
+import { generatePlcBitmap, buildExportGCode } from './gcode/plcPreview.js';
 import { SceneManager } from './scene/SceneManager.js';
 import { PanelMesh } from './scene/PanelMesh.js';
 import { ToolpathBuilder } from './scene/ToolpathBuilder.js';
@@ -9,6 +10,30 @@ import { FeedFilterUI } from './ui/FeedFilterUI.js';
 import { RangeSlider } from './ui/RangeSlider.js';
 import { FileLoader } from './ui/FileLoader.js';
 import { SidebarController } from './ui/SidebarController.js';
+import { PlcPreviewWidget } from './ui/PlcPreviewWidget.js';
+
+function getExportFileName(sourceName) {
+    if (!sourceName) return 'toolpath-plc.nc';
+    const dotIdx = sourceName.lastIndexOf('.');
+    if (dotIdx > 0) {
+        const base = sourceName.slice(0, dotIdx);
+        const ext = sourceName.slice(dotIdx);
+        return `${base}-plc${ext}`;
+    }
+    return `${sourceName}-plc.nc`;
+}
+
+function downloadTextFile(filename, content) {
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 function initApp() {
     const state = createAppState();
@@ -20,6 +45,11 @@ function initApp() {
     const sceneManager = new SceneManager(wrapper, canvas);
     const panelMesh = new PanelMesh(sceneManager.scene);
     const toolpathBuilder = new ToolpathBuilder(sceneManager, state);
+
+    const plcPreviewWidget = new PlcPreviewWidget({
+        canvas: document.getElementById('plc-preview-canvas'),
+        metaEl: document.getElementById('plc-preview-meta'),
+    });
 
     const rangeSlider = new RangeSlider({
         startInput: document.getElementById('range-start'),
@@ -44,8 +74,12 @@ function initApp() {
 
     let interactionManager = null;
 
-    function loadAndRenderGCode(gcodeText) {
+    function loadAndRenderGCode(gcodeText, fileName) {
         state.gcode.rawText = gcodeText;
+        if (typeof fileName === 'string') {
+            state.gcode.fileName = fileName;
+        }
+
         const parsed = parseGCodeText(gcodeText, {
             airThreshold: state.panel.airThreshold,
             knifeHeight: state.knife.height,
@@ -53,6 +87,7 @@ function initApp() {
             knifeMaxWidth: state.knife.maxWidth,
         });
 
+        state.gcode.lastParsed = parsed;
         state.gcode.lines = parsed.lines;
         state.gcode.totalLines = parsed.totalLines;
 
@@ -62,6 +97,9 @@ function initApp() {
         feedFilterUI.render(parsed.feedGroups);
         toolpathBuilder.build(parsed);
         rangeSlider.setTotalLines(parsed.totalLines);
+
+        const plcBitmap = generatePlcBitmap(parsed.segments);
+        plcPreviewWidget.render(plcBitmap);
 
         if (parsed.bounds) {
             sceneManager.frameBounds(parsed.bounds, 'top');
@@ -95,6 +133,19 @@ function initApp() {
         parseTextBtn: document.getElementById('parse-text-btn'),
         onLoadGCode: loadAndRenderGCode,
         onToast: (msg) => sidebar.showToast(msg),
+    });
+
+    const exportBtn = document.getElementById('export-gcode-btn');
+    exportBtn.addEventListener('click', () => {
+        const rawText = state.gcode.rawText || textarea.value;
+        if (!rawText.trim() || !state.gcode.lastParsed) {
+            sidebar.showToast('Najpierw wczytaj lub wklej G-code.');
+            return;
+        }
+        const exportedContent = buildExportGCode(rawText, state.gcode.lastParsed.segments);
+        const exportName = getExportFileName(state.gcode.fileName);
+        downloadTextFile(exportName, exportedContent);
+        sidebar.showToast(`Wyeksportowano: ${exportName}`);
     });
 
     sceneManager.start();
