@@ -4,6 +4,7 @@
  */
 import { createDefaultPostProcessorParams } from '../gcode/postProcessor.js';
 import { createDefaultGeneratorParams } from '../generator/shapes.js';
+import { createDefaultNestingOptions } from '../nesting/nestingEngine.js';
 
 export function createAppState() {
     const pp = createDefaultPostProcessorParams();
@@ -68,6 +69,12 @@ export function createAppState() {
             params: createDefaultGeneratorParams(),
             cutDepth: 16,
             lastShapeData: null,
+        },
+        nesting: {
+            sourceName: '',
+            sourceCurves: [],
+            options: createDefaultNestingOptions(),
+            lastResult: null,
         },
     };
 }

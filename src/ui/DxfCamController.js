@@ -21,6 +21,7 @@ export class DxfCamController {
         state,
         onGeneratePreview,
         onDownloadNc,
+        onSendToNesting,
         onStockTopChange,
         onKnifeDimensionsChange,
         onToast,
@@ -28,6 +29,7 @@ export class DxfCamController {
         this.state = state;
         this.onGeneratePreview = onGeneratePreview;
         this.onDownloadNc = onDownloadNc;
+        this.onSendToNesting = onSendToNesting;
         this.onStockTopChange = onStockTopChange;
         this.onKnifeDimensionsChange = onKnifeDimensionsChange;
         this.onToast = onToast;
@@ -368,6 +370,19 @@ export class DxfCamController {
             const result = this.buildGCode();
             if (!result) return;
             this.onDownloadNc?.(result.gcode, result.fileName);
+        });
+
+        document.getElementById('dxf-send-nesting-btn')?.addEventListener('click', () => {
+            const model = this.state.dxfCam.model;
+            if (!model || model.curves.length === 0) {
+                this.onToast?.('Load a DXF file first.');
+                return;
+            }
+            this.onSendToNesting?.(
+                model.curves,
+                this.state.dxfCam.fileName || 'dxf-part.dxf',
+                this.state.dxfCam.globalDepth
+            );
         });
     }
 

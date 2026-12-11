@@ -15,6 +15,7 @@
     <nav class="workspace-tabs" id="workspace-tabs" aria-label="Application Workspaces">
         <button type="button" class="workspace-tab active" data-workspace="visualizer">G-Code Visualizer</button>
         <button type="button" class="workspace-tab" data-workspace="dxf-cam">DXF CAM Editor</button>
+        <button type="button" class="workspace-tab" data-workspace="nesting">Sheet Nesting</button>
         <button type="button" class="workspace-tab" data-workspace="generator">Shape Generator</button>
     </nav>
     <div class="header-status" id="header-status">Ready</div>
@@ -228,7 +229,10 @@
             <div class="panel-section">
                 <h2>Generate G-Code (.nc)</h2>
                 <button class="btn btn-export" id="dxf-generate-preview-btn">Generate &amp; Preview in 3D</button>
-                <button class="btn btn-secondary" id="dxf-download-nc-btn" style="margin-top: 8px;">Download .nc</button>
+                <div class="btn-row-2" style="margin-top: 8px;">
+                    <button class="btn btn-secondary" id="dxf-download-nc-btn">Download .nc</button>
+                    <button class="btn" id="dxf-send-nesting-btn">Nest on Panel →</button>
+                </div>
                 <div class="mini-note" id="dxf-plc-note">PLC miniature header follows Visualizer export toggle.</div>
             </div>
 
@@ -331,7 +335,147 @@
         </div>
     </section>
 
-    <!-- ==================== WORKSPACE 3: SHAPE GENERATOR ==================== -->
+    <!-- ==================== WORKSPACE 3: SHEET NESTING ==================== -->
+    <section id="workspace-nesting" class="workspace">
+        <aside id="nest-sidebar" class="side-panel">
+            <div class="panel-section">
+                <h2>Source Part</h2>
+                <div class="btn-row-2">
+                    <button type="button" class="btn btn-secondary" id="nest-use-dxf-btn">From DXF CAM</button>
+                    <button type="button" class="btn btn-secondary" id="nest-use-gen-btn">From Generator</button>
+                </div>
+                <button type="button" class="btn" id="nest-load-dxf-btn" style="margin-top: 8px;">Load .dxf for Nesting</button>
+                <input type="file" id="nest-dxf-file-input" accept=".dxf">
+                <div class="dxf-file-meta" id="nest-source-meta">No source part selected.</div>
+            </div>
+
+            <div class="panel-section">
+                <h2>Nesting Mode</h2>
+                <div class="knife-mode-group" id="nest-mode-selector">
+                    <button type="button" class="mode-btn" data-nest-mode="footprint">Footprint</button>
+                    <button type="button" class="mode-btn active" data-nest-mode="puzzle">Puzzle</button>
+                    <button type="button" class="mode-btn" data-nest-mode="common-line">Common-Line</button>
+                </div>
+                <div class="mini-note" id="nest-spacing-hint">Polygon-aware interlocking with rotations + spacing.</div>
+
+                <div class="cfg-card" style="margin-top: 10px;">
+                    <div class="cfg-row">
+                        <label for="nest-spacing">Part Spacing (mm):</label>
+                        <input type="number" id="nest-spacing" class="cfg-input" value="5" min="0" step="1">
+                    </div>
+                    <div class="cfg-row">
+                        <label for="nest-rotation-step">Allowed Rotations:</label>
+                        <select id="nest-rotation-step" class="cfg-select">
+                            <option value="0">None (0°)</option>
+                            <option value="180" selected>180° (Flip)</option>
+                            <option value="90">90° Steps</option>
+                            <option value="45">45° Steps</option>
+                        </select>
+                    </div>
+                    <hr class="section-divider">
+                    <label class="toggle-row" for="nest-fill-sheet" style="margin-top:0;">
+                        <span class="toggle-label">Fill Whole Panel</span>
+                        <span class="toggle-switch">
+                            <input type="checkbox" id="nest-fill-sheet" checked>
+                            <span class="toggle-slider"></span>
+                        </span>
+                    </label>
+                    <div class="cfg-row" id="nest-target-count-row" style="display:none;">
+                        <label for="nest-target-count">Target Quantity:</label>
+                        <input type="number" id="nest-target-count" class="cfg-input" value="12" min="1" max="500" step="1">
+                    </div>
+                    <div class="cfg-row">
+                        <label for="nest-margin-x">Sheet Margin X (mm):</label>
+                        <input type="number" id="nest-margin-x" class="cfg-input" value="15" min="0" step="5">
+                    </div>
+                    <div class="cfg-row">
+                        <label for="nest-margin-y">Sheet Margin Y (mm):</label>
+                        <input type="number" id="nest-margin-y" class="cfg-input" value="15" min="0" step="5">
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <h2>Axis Priority &amp; Clustering</h2>
+                <label class="toggle-row" for="nest-prio-x" style="margin-top:0;">
+                    <span class="toggle-label">Prioritize X Axis (Row by Row)</span>
+                    <span class="toggle-switch">
+                        <input type="checkbox" id="nest-prio-x" checked>
+                        <span class="toggle-slider"></span>
+                    </span>
+                </label>
+                <label class="toggle-row" for="nest-prio-y">
+                    <span class="toggle-label">Prioritize Y Axis (Col by Col)</span>
+                    <span class="toggle-switch">
+                        <input type="checkbox" id="nest-prio-y">
+                        <span class="toggle-slider"></span>
+                    </span>
+                </label>
+                <div class="mini-note">Turn both OFF to pack tightly into a compact cluster (e.g. flower pattern for circles).</div>
+                <div class="accent-val" id="nest-axis-mode-label" style="margin-top: 6px; font-size: 11px;">Row-by-Row (X Axis Priority)</div>
+            </div>
+
+            <div class="panel-section">
+                <h2>Scrap Cutoff (Remnant Trim)</h2>
+                <label class="toggle-row" for="nest-scrap-toggle" style="margin-top:0;">
+                    <span class="toggle-label">Cut Off Scrap / Trim Sheet</span>
+                    <span class="toggle-switch">
+                        <input type="checkbox" id="nest-scrap-toggle">
+                        <span class="toggle-slider"></span>
+                    </span>
+                </label>
+                <div class="cfg-card" id="nest-scrap-controls" style="display:none;">
+                    <div class="cfg-row">
+                        <label for="nest-scrap-offset">Cutoff Offset (mm):</label>
+                        <input type="number" id="nest-scrap-offset" class="cfg-input" value="10" min="0" step="1">
+                    </div>
+                    <div class="cfg-row">
+                        <label for="nest-scrap-mode">Cutoff Placement:</label>
+                        <select id="nest-scrap-mode" class="cfg-select">
+                            <option value="final" selected>Final Remnant Edge</option>
+                            <option value="per-line">After Every Line</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel-section stats">
+                <h2>Nesting Summary</h2>
+                Placed Parts: <span id="nest-stat-count">0</span><br>
+                Sheet Utilization: <span id="nest-stat-util">0.0%</span><br>
+                Used Area: <span id="nest-stat-used">0 × 0 mm</span><br>
+                Clean Remnant: <span id="nest-stat-remnant">1220 × 2440 mm</span><br>
+                Optimization: <span id="nest-stat-opt">None</span><br>
+                Cut Savings: <span id="nest-stat-saved">-</span>
+            </div>
+
+            <div class="panel-section">
+                <h2>Generate Nested G-Code</h2>
+                <button type="button" class="btn btn-secondary" id="nest-run-btn">Recalculate Nesting</button>
+                <button type="button" class="btn btn-export" id="nest-preview-nc-btn">Generate &amp; Preview .nc (3D)</button>
+                <button type="button" class="btn" id="nest-download-nc-btn" style="margin-top: 8px;">Download Nested .nc</button>
+            </div>
+        </aside>
+
+        <div id="nest-canvas-wrapper">
+            <canvas id="nest-canvas"></canvas>
+            <div class="dxf-toolbar">
+                <button type="button" class="btn btn-secondary btn-compact" id="nest-fit-view-btn">Fit Sheet</button>
+                <button type="button" class="btn btn-secondary btn-compact" id="nest-zoom-in-btn">+</button>
+                <button type="button" class="btn btn-secondary btn-compact" id="nest-zoom-out-btn">−</button>
+                <span class="dxf-coords-readout" id="nest-coords-readout">X: 0.0  Y: 0.0 mm</span>
+            </div>
+            <div class="dxf-legend">
+                <div class="legend-title">Nesting Legend</div>
+                <div class="legend-item"><span class="legend-swatch" style="background:#38bdf8;"></span> Part / Wave Forward</div>
+                <div class="legend-item"><span class="legend-swatch" style="background:#f472b6;"></span> Wave Return (G1 Smooth)</div>
+                <div class="legend-item"><span class="legend-swatch" style="background:#4ec9b0;"></span> Common-Line Merged Cut</div>
+                <div class="legend-item"><span class="legend-swatch" style="background:#ef4444;"></span> Scrap Cutoff (Remnant Trim)</div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== WORKSPACE 4: SHAPE GENERATOR ==================== -->
     <section id="workspace-generator" class="workspace">
         <aside id="gen-sidebar" class="side-panel">
             <div class="panel-section">
@@ -511,7 +655,10 @@
                 <h2>Direct .nc &amp; CAD Export</h2>
                 <button class="btn btn-export" id="gen-preview-nc-btn">Generate &amp; Preview .nc (3D)</button>
                 <button class="btn" id="gen-download-nc-btn" style="margin-top: 8px;">Download .nc</button>
-                <button class="btn btn-secondary" id="gen-send-dxf-cam-btn" style="margin-top: 8px;">Edit in DXF CAM</button>
+                <div class="btn-row-2" style="margin-top: 8px;">
+                    <button class="btn btn-secondary" id="gen-send-dxf-cam-btn">Edit in DXF CAM</button>
+                    <button class="btn" id="gen-send-nesting-btn">Nest on Panel →</button>
+                </div>
                 <div class="btn-row-2" style="margin-top: 8px;">
                     <button type="button" class="btn btn-secondary" id="gen-download-dxf-btn">Download DXF</button>
                     <button type="button" class="btn btn-secondary" id="gen-download-svg-btn">Download SVG</button>

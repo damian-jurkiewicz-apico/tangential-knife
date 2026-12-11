@@ -24,6 +24,7 @@ export class GeneratorController {
         onDownloadNc,
         onDownloadTextFile,
         onSendToDxfCam,
+        onSendToNesting,
         onToast,
     }) {
         this.state = state;
@@ -31,6 +32,7 @@ export class GeneratorController {
         this.onDownloadNc = onDownloadNc;
         this.onDownloadTextFile = onDownloadTextFile;
         this.onSendToDxfCam = onSendToDxfCam;
+        this.onSendToNesting = onSendToNesting;
         this.onToast = onToast;
 
         this.inputs = {
@@ -391,6 +393,17 @@ export class GeneratorController {
                 stockTopZ: this.state.generator.params.thick,
                 globalDepth: this.state.generator.cutDepth,
             });
+        });
+
+        document.getElementById('gen-send-nesting-btn')?.addEventListener('click', () => {
+            const data = this.state.generator.lastShapeData;
+            if (!data) return;
+            this.onSendToNesting?.(
+                [structuredClone(data.contour)],
+                `shape-${data.tab}.dxf`,
+                this.state.generator.cutDepth,
+                this.state.generator.params.thick
+            );
         });
 
         document.getElementById('gen-download-dxf-btn').addEventListener('click', () => {

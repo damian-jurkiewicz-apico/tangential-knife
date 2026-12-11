@@ -154,4 +154,83 @@ test.describe('Unified Tangential Knife Suite E2E (DXF CAM + Shape Generator + C
 
         expect(errors).toEqual([]);
     });
+
+    test('Sheet Nesting supports Footprint, Puzzle, Common-Line / Tangent Circle Wave, Axis Priority toggles, Scrap Cutoff, and 3D .nc preview', async ({ page }) => {
+        const errors = [];
+        page.on('pageerror', (err) => errors.push(err.message));
+        page.on('console', (msg) => {
+            if (msg.type() === 'error') errors.push(msg.text());
+        });
+
+        await page.goto('/');
+
+        // 1. Generate a Triangle (3-sided polygon, sharp corners) and send to Sheet Nesting
+        await page.click('#workspace-tabs button[data-workspace="generator"]');
+        await page.locator('#gen-points').fill('3');
+        await page.locator('#gen-points').dispatchEvent('input');
+        await page.locator('#gen-corner').fill('0');
+        await page.locator('#gen-corner').dispatchEvent('input');
+        await page.locator('#gen-dia').fill('250');
+        await page.locator('#gen-dia').dispatchEvent('input');
+
+        await page.click('#gen-send-nesting-btn');
+        await expect(page.locator('#workspace-nesting')).toHaveClass(/active/);
+
+        // Compare Footprint vs Puzzle count on the 1220x2440 sheet
+        await page.click('#nest-mode-selector button[data-nest-mode="footprint"]');
+        const footprintCount = Number(await page.locator('#nest-stat-count').innerText());
+        expect(footprintCount).toBeGreaterThan(10);
+
+        await page.click('#nest-mode-selector button[data-nest-mode="puzzle"]');
+        const puzzleCount = Number(await page.locator('#nest-stat-count').innerText());
+        expect(puzzleCount).toBeGreaterThan(footprintCount);
+
+        // Switch to Common-Line mode -> spacing locks to 0 and shows positive cut savings
+        await page.click('#nest-mode-selector button[data-nest-mode="common-line"]');
+        await expect(page.locator('#nest-spacing')).toBeDisabled();
+        await expect(page.locator('#nest-stat-opt')).toHaveText('Common-Line Deduplication');
+
+        // Enable Scrap Cutoff and limit quantity to 12 parts so remnant is large
+        await page.locator('label[for="nest-fill-sheet"]').click();
+        await page.fill('#nest-target-count', '12');
+        await page.locator('#nest-target-count').dispatchEvent('input');
+        await page.locator('label[for="nest-scrap-toggle"]').click();
+        await expect(page.locator('#nest-scrap-controls')).toBeVisible();
+
+        // Generate & Preview nested .nc in 3D Visualizer
+        await page.click('#nest-preview-nc-btn');
+        await expect(page.locator('#workspace-visualizer')).toHaveClass(/active/);
+        await expect(page.locator('#gcode-text')).toHaveValue(/M02/);
+
+        // 2. Now send a Perfect Circle from Generator -> Nesting -> Common-Line Tangent Wave & 6-circle Compact Flower!
+        await page.click('#workspace-tabs button[data-workspace="generator"]');
+        await page.click('#gen-shape-tabs button[data-gen-tab="ellipse"]');
+        await page.click('.preset-card[data-preset-name="Perfect Circle"]');
+        await page.click('#gen-send-nesting-btn');
+        await expect(page.locator('#workspace-nesting')).toHaveClass(/active/);
+
+        // Ensure X Axis Priority + Common-Line -> activates Tangent Wave!
+        await page.click('#nest-mode-selector button[data-nest-mode="common-line"]');
+        await expect(page.locator('#nest-stat-opt')).toHaveText('Tangent Wave (G1 Continuous)');
+
+        // Download nested wave .nc
+        const dlPromise = page.waitForEvent('download');
+        await page.click('#nest-download-nc-btn');
+        const dl = await dlPromise;
+        const nc = readFileSync(await dl.path(), 'utf-8');
+        expect(nc).toContain('G02');
+        expect(nc).toContain('G03');
+        expect(nc).toContain('M02');
+
+        // Turn Prioritize X OFF (both X & Y OFF) -> Compact Cluster mode for 6 circles!
+        await page.fill('#nest-target-count', '6');
+        await page.locator('#nest-target-count').dispatchEvent('input');
+        await page.locator('label[for="nest-prio-x"]').click();
+        await expect(page.locator('#nest-prio-x')).not.toBeChecked();
+        await expect(page.locator('#nest-prio-y')).not.toBeChecked();
+        await expect(page.locator('#nest-axis-mode-label')).toContainText('Compact Cluster');
+        await expect(page.locator('#nest-stat-count')).toHaveText('6');
+
+        expect(errors).toEqual([]);
+    });
 });

@@ -12,6 +12,7 @@ import { FileLoader } from './ui/FileLoader.js';
 import { SidebarController } from './ui/SidebarController.js';
 import { PlcPreviewWidget } from './ui/PlcPreviewWidget.js';
 import { DxfCamController } from './ui/DxfCamController.js';
+import { NestingController } from './ui/NestingController.js';
 import { GeneratorController } from './ui/GeneratorController.js';
 
 function getExportFileName(sourceName, includePlcMiniature = true) {
@@ -82,6 +83,7 @@ function initApp() {
 
     let interactionManager = null;
     let dxfCamController = null;
+    let nestingController = null;
     let generatorController = null;
 
     function loadAndRenderGCode(gcodeText, fileName) {
@@ -206,6 +208,7 @@ function initApp() {
     const workspaceSections = {
         visualizer: document.getElementById('workspace-visualizer'),
         'dxf-cam': document.getElementById('workspace-dxf-cam'),
+        nesting: document.getElementById('workspace-nesting'),
         generator: document.getElementById('workspace-generator'),
     };
 
@@ -229,6 +232,8 @@ function initApp() {
             requestAnimationFrame(() => sceneManager.handleResize());
         } else if (target === 'dxf-cam') {
             dxfCamController?.onActivate();
+        } else if (target === 'nesting') {
+            nestingController?.onActivate();
         } else if (target === 'generator') {
             generatorController?.onActivate();
         }
@@ -249,6 +254,12 @@ function initApp() {
         onDownloadNc: (gcode, fileName) => {
             exportGCodeFile(gcode, fileName);
         },
+        onSendToNesting: (curves, name, globalDepth) => {
+            nestingController.setSourcePart(curves, name, globalDepth);
+            switchWorkspace('nesting');
+            setHeaderStatus(`Nesting: ${name}`);
+            sidebar.showToast(`Sent ${name} to Sheet Nesting`);
+        },
         onStockTopChange: () => {
             sidebar.syncInputsFromState();
             if (textarea.value.trim()) {
@@ -264,7 +275,43 @@ function initApp() {
         onToast: (msg) => sidebar.showToast(msg),
     });
 
-    // ==================== WORKSPACE 3: SHAPE GENERATOR ====================
+    // ==================== WORKSPACE 3: SHEET NESTING ====================
+    nestingController = new NestingController({
+        state,
+        getSourcePart: (preferred) => {
+            if (preferred === 'dxf-cam' || (preferred === 'auto' && state.dxfCam.model?.curves?.length)) {
+                if (state.dxfCam.model?.curves?.length) {
+                    return {
+                        curves: state.dxfCam.model.curves,
+                        name: state.dxfCam.fileName || 'dxf-part.dxf',
+                        globalDepth: state.dxfCam.globalDepth,
+                    };
+                }
+            }
+            if (preferred === 'generator' || preferred === 'auto') {
+                const shapeData = state.generator.lastShapeData;
+                if (shapeData?.contour) {
+                    return {
+                        curves: [shapeData.contour],
+                        name: `shape-${shapeData.tab}.dxf`,
+                        globalDepth: state.generator.cutDepth,
+                    };
+                }
+            }
+            return null;
+        },
+        onPreviewNc: (gcode, fileName) => {
+            switchWorkspace('visualizer');
+            loadAndRenderGCode(gcode, fileName);
+            sidebar.showToast(`Nested ${fileName} — previewing in 3D`);
+        },
+        onDownloadNc: (gcode, fileName) => {
+            exportGCodeFile(gcode, fileName);
+        },
+        onToast: (msg) => sidebar.showToast(msg),
+    });
+
+    // ==================== WORKSPACE 4: SHAPE GENERATOR ====================
     generatorController = new GeneratorController({
         state,
         onPreviewNc: (gcode, fileName, stockTopZ) => {
@@ -296,6 +343,17 @@ function initApp() {
             switchWorkspace('dxf-cam');
             setHeaderStatus(`DXF CAM: ${fileName}`);
             sidebar.showToast(`Sent ${fileName} to DXF CAM Editor`);
+        },
+        onSendToNesting: (curves, name, cutDepth, stockTopZ) => {
+            if (typeof stockTopZ === 'number' && stockTopZ > 0) {
+                state.panel.airThreshold = stockTopZ;
+                sidebar.syncInputsFromState();
+                dxfCamController.syncFromSharedState();
+            }
+            nestingController.setSourcePart(curves, name, cutDepth);
+            switchWorkspace('nesting');
+            setHeaderStatus(`Nesting: ${name}`);
+            sidebar.showToast(`Sent ${name} to Sheet Nesting`);
         },
         onToast: (msg) => sidebar.showToast(msg),
     });
