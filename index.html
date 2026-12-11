@@ -3,199 +3,552 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>G-Code Visualizer (TwinCAT Tangential Knife)</title>
+    <title>G-Code Visualizer &amp; CAM Suite (TwinCAT Tangential Knife)</title>
 </head>
 <body>
 
-<div id="sidebar">
-    <div class="panel-section">
-        <h2>G-Code File</h2>
-        <button class="btn" id="load-file-btn">Load .nc / .gcode file</button>
-        <input type="file" id="file-input-fallback" accept=".nc,.gcode,.tap,.txt">
-        <button class="btn btn-secondary btn-reload" id="reload-file-btn">Reload file</button>
-        <button class="btn btn-export" id="export-gcode-btn">Export Gcode</button>
-        <label class="toggle-row" for="export-plc-toggle">
-            <span class="toggle-label">Export with PLC miniature</span>
-            <span class="toggle-switch">
-                <input type="checkbox" id="export-plc-toggle" checked>
-                <span class="toggle-slider"></span>
-            </span>
-        </label>
+<header id="app-header">
+    <div class="header-brand">
+        <span class="brand-title">Tangential Knife</span>
+        <span class="brand-badge">TwinCAT / Vergano CPS</span>
     </div>
+    <nav class="workspace-tabs" id="workspace-tabs" aria-label="Application Workspaces">
+        <button type="button" class="workspace-tab active" data-workspace="visualizer">G-Code Visualizer</button>
+        <button type="button" class="workspace-tab" data-workspace="dxf-cam">DXF CAM Editor</button>
+        <button type="button" class="workspace-tab" data-workspace="generator">Shape Generator</button>
+    </nav>
+    <div class="header-status" id="header-status">Ready</div>
+</header>
 
-    <div class="panel-section">
-        <h2>Camera View</h2>
-        <div class="view-btn-grid">
-            <button class="btn btn-secondary" data-view="top">Top (XY)</button>
-            <button class="btn btn-secondary" data-view="front">Front (XZ)</button>
-            <button class="btn btn-secondary" data-view="side">Side (YZ)</button>
-            <button class="btn btn-home" data-view="home">Home (Isometric)</button>
+<main id="app-main">
+    <!-- ==================== WORKSPACE 1: G-CODE VISUALIZER ==================== -->
+    <section id="workspace-visualizer" class="workspace active">
+        <div id="sidebar">
+            <div class="panel-section">
+                <h2>G-Code File</h2>
+                <button class="btn" id="load-file-btn">Load .nc / .gcode file</button>
+                <input type="file" id="file-input-fallback" accept=".nc,.gcode,.tap,.txt">
+                <button class="btn btn-secondary btn-reload" id="reload-file-btn">Reload file</button>
+                <button class="btn btn-export" id="export-gcode-btn">Export Gcode</button>
+                <label class="toggle-row" for="export-plc-toggle">
+                    <span class="toggle-label">Export with PLC miniature</span>
+                    <span class="toggle-switch">
+                        <input type="checkbox" id="export-plc-toggle" checked>
+                        <span class="toggle-slider"></span>
+                    </span>
+                </label>
+            </div>
+
+            <div class="panel-section">
+                <h2>Camera View</h2>
+                <div class="view-btn-grid">
+                    <button class="btn btn-secondary" data-view="top">Top (XY)</button>
+                    <button class="btn btn-secondary" data-view="front">Front (XZ)</button>
+                    <button class="btn btn-secondary" data-view="side">Side (YZ)</button>
+                    <button class="btn btn-home" data-view="home">Home (Isometric)</button>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <h2>Display Options</h2>
+                <div id="feedrate-checkboxes" style="margin-bottom: 8px;">
+                    <div class="feed-category-label">Cutting Moves by Feed (F) &amp; Z:</div>
+                </div>
+                <hr class="section-divider">
+
+                <div class="cfg-card">
+                    <div class="cfg-row">
+                        <label for="panel-width">Panel Width (X):</label>
+                        <input type="number" id="panel-width" class="cfg-input" value="1220">
+                    </div>
+                    <div class="cfg-row">
+                        <label for="panel-length">Panel Length (Y):</label>
+                        <input type="number" id="panel-length" class="cfg-input" value="2440">
+                    </div>
+                    <div class="cfg-row">
+                        <label for="air-threshold">Panel Height (Z Cutoff):</label>
+                        <input type="number" id="air-threshold" class="cfg-input" value="16" step="0.5">
+                    </div>
+                </div>
+
+                <div class="cfg-card">
+                    <div class="cfg-card-title">▼ Knife Dimensions</div>
+                    <div class="cfg-row">
+                        <label for="knife-height">Knife Height:</label>
+                        <input type="number" id="knife-height" class="cfg-input" value="25.00" step="0.1">
+                    </div>
+                    <div class="cfg-row">
+                        <label for="knife-tip-width">Knife Tip Width:</label>
+                        <input type="number" id="knife-tip-width" class="cfg-input" value="1.00" step="0.1">
+                    </div>
+                    <div class="cfg-row">
+                        <label for="knife-max-width">Knife Maximum Width:</label>
+                        <input type="number" id="knife-max-width" class="cfg-input" value="6.00" step="0.1">
+                    </div>
+                </div>
+
+                <div class="sub-label">Knife Visualisation:</div>
+                <div class="knife-mode-group" id="knife-mode-selector">
+                    <button type="button" class="mode-btn active" data-mode="both">Both</button>
+                    <button type="button" class="mode-btn" data-mode="orientation">Q1 Vector</button>
+                    <button type="button" class="mode-btn" data-mode="rotation">Rotation Arc</button>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <h2>Selected Line</h2>
+                <div class="selected-line-meta">Line <span id="selected-line-num">-</span>:</div>
+                <div class="selected-line-box" id="selected-line-text">Click path in 3D...</div>
+                <button class="btn btn-secondary" id="copy-line-btn">Copy Line</button>
+            </div>
+
+            <div class="panel-section">
+                <h2>Quick Paste</h2>
+                <textarea id="gcode-text" placeholder="Paste G-code here..."></textarea>
+                <button class="btn btn-secondary" id="parse-text-btn" style="margin-top: 8px; width: 100%;">Visualize Code</button>
+            </div>
+
+            <div class="panel-section stats">
+                <h2>Path Statistics</h2>
+                Trajectory points: <span id="stat-points">0</span><br>
+                Rotations count (Q1): <span id="stat-rotations">0</span><br>
+                Min / Max Feedrate (F): <span id="stat-f">0 / 0</span><br>
+                Min / Max X: <span id="stat-x">0 / 0</span><br>
+                Min / Max Y: <span id="stat-y">0 / 0</span><br>
+                Z Depth (min/max): <span id="stat-z">0 / 0</span>
+            </div>
+
+            <div class="panel-section">
+                <details open>
+                    <summary class="advanced-summary">Advanced Options</summary>
+                    <div class="adv-card">
+                        <h3>Toolpath Lines &amp; Markers</h3>
+                        <div class="adv-row">
+                            <label for="feed-thickness-slider" class="adv-label">Cutting Path (Feed): <span id="feed-thickness-slider-val">2 px</span></label>
+                            <input type="range" id="feed-thickness-slider" min="0.5" max="4" step="0.5" value="2" data-unit=" px">
+                        </div>
+                        <div class="adv-row">
+                            <label for="air-thickness-slider" class="adv-label">Idle / Rapid (Air): <span id="air-thickness-slider-val">2 px</span></label>
+                            <input type="range" id="air-thickness-slider" min="0.5" max="4" step="0.5" value="2" data-unit=" px">
+                        </div>
+                        <div class="adv-row">
+                            <label for="short-thickness-slider" class="adv-label">Short Segments Path: <span id="short-thickness-slider-val">3 px</span></label>
+                            <input type="range" id="short-thickness-slider" min="0.5" max="8" step="0.5" value="3" data-unit=" px">
+                        </div>
+                        <div class="adv-row">
+                            <label for="arrow-size-slider" class="adv-label">Path Arrowhead Size: <span id="arrow-size-slider-val">8</span></label>
+                            <input type="range" id="arrow-size-slider" min="1" max="20" step="1" value="8" data-unit="">
+                        </div>
+                    </div>
+                    <div class="adv-card">
+                        <h3>Knife Vector (Q1 Orientation)</h3>
+                        <div class="adv-row">
+                            <label for="vector-length-slider" class="adv-label">Vector Length: <span id="vector-length-slider-val">55 mm</span></label>
+                            <input type="range" id="vector-length-slider" min="5" max="150" step="1" value="55" data-unit=" mm">
+                        </div>
+                        <div class="adv-row">
+                            <label for="vector-thickness-slider" class="adv-label">Vector Thickness: <span id="vector-thickness-slider-val">3 px</span></label>
+                            <input type="range" id="vector-thickness-slider" min="1" max="10" step="0.5" value="3" data-unit=" px">
+                        </div>
+                        <div class="adv-row">
+                            <label for="vector-head-slider" class="adv-label">Arrowhead Scale: <span id="vector-head-slider-val">10</span></label>
+                            <input type="range" id="vector-head-slider" min="1" max="30" step="1" value="10" data-unit="">
+                        </div>
+                    </div>
+                    <div class="adv-card">
+                        <h3>Knife Rotation Arc (Q Transitions)</h3>
+                        <div class="adv-row">
+                            <label for="arc-radius-slider" class="adv-label">Arc Radius: <span id="arc-radius-slider-val">30 mm</span></label>
+                            <input type="range" id="arc-radius-slider" min="5" max="150" step="1" value="30" data-unit=" mm">
+                        </div>
+                        <div class="adv-row">
+                            <label for="arc-thickness-slider" class="adv-label">Arc Thickness: <span id="arc-thickness-slider-val">3 px</span></label>
+                            <input type="range" id="arc-thickness-slider" min="1" max="10" step="0.5" value="3" data-unit=" px">
+                        </div>
+                        <div class="adv-row">
+                            <label for="arc-head-slider" class="adv-label">Arrowhead Scale: <span id="arc-head-slider-val">10</span></label>
+                            <input type="range" id="arc-head-slider" min="1" max="30" step="1" value="10" data-unit="">
+                        </div>
+                    </div>
+                </details>
+            </div>
         </div>
-    </div>
 
-    <div class="panel-section">
-        <h2>Display Options</h2>
-        <div id="feedrate-checkboxes" style="margin-bottom: 8px;">
-            <div class="feed-category-label">Cutting Moves by Feed (F) &amp; Z:</div>
+        <div id="viewer-container">
+            <div id="canvas-wrapper">
+                <canvas id="canvas3d"></canvas>
+
+                <div id="rotation-pad">
+                    <div></div>
+                    <button class="pad-btn" data-rotate-x="0" data-rotate-y="-15" title="Rotate Up">▲</button>
+                    <div></div>
+                    <button class="pad-btn" data-rotate-x="-15" data-rotate-y="0" title="Rotate Left">◄</button>
+                    <button class="pad-btn" data-view="home" title="Reset View">⟲</button>
+                    <button class="pad-btn" data-rotate-x="15" data-rotate-y="0" title="Rotate Right">►</button>
+                    <div></div>
+                    <button class="pad-btn" data-rotate-x="0" data-rotate-y="15" title="Rotate Down">▼</button>
+                    <div></div>
+                </div>
+                <div id="plc-preview-panel">
+                    <div class="plc-preview-header">
+                        <span>PLC Preview</span>
+                        <span class="plc-preview-dims">256×512</span>
+                    </div>
+                    <canvas id="plc-preview-canvas" width="256" height="512"></canvas>
+                    <div class="plc-preview-meta" id="plc-preview-meta">No FEED_XY</div>
+                </div>
+            </div>
+
+            <div id="slider-bar">
+                <div class="slider-header">
+                    <span>Range: Line <span id="slider-start-val" class="slider-val">0</span> to <span id="slider-end-val" class="slider-val">0</span></span>
+                    <span class="slider-total">Total Lines: <span id="slider-total-val">0</span></span>
+                </div>
+                <div class="range-slider-container">
+                    <div class="slider-track"></div>
+                    <div class="slider-highlight" id="slider-highlight"></div>
+                    <input type="range" id="range-start" min="0" max="100" value="0">
+                    <input type="range" id="range-end" min="0" max="100" value="100">
+                </div>
+            </div>
         </div>
-        <hr class="section-divider">
+    </section>
 
-        <div class="cfg-card">
-            <div class="cfg-row">
-                <label for="panel-width">Panel Width (X):</label>
-                <input type="number" id="panel-width" class="cfg-input" value="1220">
+    <!-- ==================== WORKSPACE 2: DXF CAM EDITOR ==================== -->
+    <section id="workspace-dxf-cam" class="workspace">
+        <aside id="dxf-sidebar" class="side-panel">
+            <div class="panel-section">
+                <h2>DXF Input</h2>
+                <button class="btn" id="dxf-load-btn">Load .dxf file</button>
+                <input type="file" id="dxf-file-input" accept=".dxf">
+                <button class="btn btn-secondary btn-reload" id="dxf-reload-btn">Reload DXF</button>
+                <div class="dxf-file-meta" id="dxf-file-meta">No DXF loaded. Load a .dxf file or send a shape from Generator.</div>
             </div>
-            <div class="cfg-row">
-                <label for="panel-length">Panel Length (Y):</label>
-                <input type="number" id="panel-length" class="cfg-input" value="2440">
+
+            <div class="panel-section">
+                <h2>Generate G-Code (.nc)</h2>
+                <button class="btn btn-export" id="dxf-generate-preview-btn">Generate &amp; Preview in 3D</button>
+                <button class="btn btn-secondary" id="dxf-download-nc-btn" style="margin-top: 8px;">Download .nc</button>
+                <div class="mini-note" id="dxf-plc-note">PLC miniature header follows Visualizer export toggle.</div>
             </div>
-            <div class="cfg-row">
-                <label for="air-threshold">Panel Height (Z Cutoff):</label>
-                <input type="number" id="air-threshold" class="cfg-input" value="16" step="0.5">
+
+            <div class="panel-section">
+                <h2>Material &amp; Depth Mode</h2>
+                <div class="cfg-card">
+                    <div class="cfg-row">
+                        <label for="dxf-stock-top">Material Thickness (Top Z):</label>
+                        <input type="number" id="dxf-stock-top" class="cfg-input" value="16" min="0.5" step="0.5">
+                    </div>
+                    <div class="cfg-row">
+                        <label for="dxf-retract-clearance">Retract Clearance (mm):</label>
+                        <input type="number" id="dxf-retract-clearance" class="cfg-input" value="4" min="0.5" step="0.5">
+                    </div>
+                    <div class="cfg-row">
+                        <span class="muted-label">Resulting Retract Z:</span>
+                        <span class="accent-val" id="dxf-retract-z-val">Z = 20.0 mm</span>
+                    </div>
+                    <hr class="section-divider">
+                    <div class="cfg-row">
+                        <label for="dxf-global-depth">Default Cut Depth (from top):</label>
+                        <input type="number" id="dxf-global-depth" class="cfg-input" value="16" min="0" step="0.5">
+                    </div>
+                    <div class="cfg-row">
+                        <span class="muted-label">Default Target Z:</span>
+                        <div class="inline-actions">
+                            <span class="accent-val" id="dxf-global-z-val">Z = 0.000 mm</span>
+                            <button type="button" class="btn-chip" id="dxf-global-through-btn" title="Set to full through-cut (Z = 0)">Through</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="sub-label">Selection &amp; Depth Scope:</div>
+                <div class="knife-mode-group" id="dxf-selection-mode">
+                    <button type="button" class="mode-btn active" data-dxf-mode="curve">Whole Curve (Contour)</button>
+                    <button type="button" class="mode-btn" data-dxf-mode="segment">Single Segment</button>
+                </div>
+                <div class="mini-note" id="dxf-mode-hint">Click a curve in the 2D canvas or list to assign depth to all of its segments.</div>
+            </div>
+
+            <div class="panel-section">
+                <h2>Selected Element Depth</h2>
+                <div id="dxf-selection-inspector" class="cfg-card">
+                    <div class="muted-label">Click a curve or segment on the canvas or list below to customize its cutting depth.</div>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <div class="section-header-row">
+                    <h2>Curves &amp; Segments</h2>
+                    <button type="button" class="btn-chip" id="dxf-reset-all-depths-btn">Reset All</button>
+                </div>
+                <div id="dxf-curve-list" class="dxf-curve-list">
+                    <div class="muted-label">No curves loaded.</div>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <h2>Workpiece Offset (XY)</h2>
+                <div class="cfg-card">
+                    <div class="cfg-row">
+                        <label for="dxf-offset-x">Offset X (mm):</label>
+                        <input type="number" id="dxf-offset-x" class="cfg-input" value="0" step="1">
+                    </div>
+                    <div class="cfg-row">
+                        <label for="dxf-offset-y">Offset Y (mm):</label>
+                        <input type="number" id="dxf-offset-y" class="cfg-input" value="0" step="1">
+                    </div>
+                    <div class="btn-row-2">
+                        <button type="button" class="btn btn-secondary" id="dxf-align-margin-btn">Align Margin (40,40)</button>
+                        <button type="button" class="btn btn-secondary" id="dxf-reset-offset-btn">Reset (0,0)</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <div class="section-header-row">
+                    <h2>Postprocessor (CPS)</h2>
+                    <button type="button" class="btn-chip" id="dxf-pp-reset-btn">Defaults</button>
+                </div>
+                <div id="dxf-pp-container"></div>
+            </div>
+        </aside>
+
+        <div id="dxf-canvas-wrapper">
+            <canvas id="dxf-canvas"></canvas>
+            <div class="dxf-toolbar">
+                <button type="button" class="btn btn-secondary btn-compact" id="dxf-fit-view-btn">Fit View</button>
+                <button type="button" class="btn btn-secondary btn-compact" id="dxf-zoom-in-btn">+</button>
+                <button type="button" class="btn btn-secondary btn-compact" id="dxf-zoom-out-btn">−</button>
+                <span class="dxf-coords-readout" id="dxf-coords-readout">X: 0.0  Y: 0.0 mm</span>
+            </div>
+            <div class="dxf-legend" id="dxf-legend">
+                <div class="legend-title">Depth Color Coding</div>
+                <div class="legend-item"><span class="legend-swatch" style="background:#38bdf8;"></span> Through-cut (Z ≤ 0)</div>
+                <div class="legend-item"><span class="legend-swatch" style="background:#f59e0b;"></span> Partial / Custom Depth</div>
+                <div class="legend-item"><span class="legend-swatch" style="background:#4ec9b0;"></span> Selected</div>
+                <div class="legend-item"><span class="legend-swatch" style="background:#555;"></span> Disabled</div>
             </div>
         </div>
+    </section>
 
-        <div class="cfg-card">
-            <div class="cfg-card-title">▼ Knife Dimensions</div>
-            <div class="cfg-row">
-                <label for="knife-height">Knife Height:</label>
-                <input type="number" id="knife-height" class="cfg-input" value="25.00" step="0.1">
+    <!-- ==================== WORKSPACE 3: SHAPE GENERATOR ==================== -->
+    <section id="workspace-generator" class="workspace">
+        <aside id="gen-sidebar" class="side-panel">
+            <div class="panel-section">
+                <h2>Shape Family</h2>
+                <div class="knife-mode-group" id="gen-shape-tabs">
+                    <button type="button" class="mode-btn active" data-gen-tab="poly">Polygons</button>
+                    <button type="button" class="mode-btn" data-gen-tab="rect">Parallelograms</button>
+                    <button type="button" class="mode-btn" data-gen-tab="ellipse">Ellipses</button>
+                </div>
+
+                <!-- POLYGONS -->
+                <div id="gen-tab-poly" class="gen-tab-pane active">
+                    <div class="adv-row">
+                        <label class="adv-label" for="gen-dia">Diameter [mm] <span id="gen-val-dia">100</span></label>
+                        <input type="range" id="gen-dia" min="10" max="500" value="100">
+                    </div>
+                    <div class="adv-row">
+                        <label class="adv-label" for="gen-points">Number of Sides <span id="gen-val-points">6</span></label>
+                        <input type="range" id="gen-points" min="3" max="20" value="6">
+                    </div>
+                    <div class="adv-row">
+                        <label class="adv-label" for="gen-inner">Inner Radius <span id="gen-val-inner">100%</span></label>
+                        <input type="range" id="gen-inner" min="10" max="100" value="100">
+                    </div>
+                    <div class="adv-row">
+                        <label class="adv-label" for="gen-corner">Corner Radius [mm] <span id="gen-val-corner">16</span></label>
+                        <input type="range" id="gen-corner" min="0" max="100" value="16">
+                    </div>
+                    <label class="toggle-row" for="gen-poly-stretch-toggle">
+                        <span class="toggle-label">Inner Stretch Section</span>
+                        <span class="toggle-switch">
+                            <input type="checkbox" id="gen-poly-stretch-toggle">
+                            <span class="toggle-slider"></span>
+                        </span>
+                    </label>
+                    <div id="gen-poly-stretch-wrap" class="sub-control" style="display:none;">
+                        <div class="adv-row">
+                            <label class="adv-label" for="gen-poly-stretch">Section Length [mm] <span id="gen-val-poly-stretch">50</span></label>
+                            <input type="range" id="gen-poly-stretch" min="1" max="300" value="50">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PARALLELOGRAMS -->
+                <div id="gen-tab-rect" class="gen-tab-pane">
+                    <div class="adv-row">
+                        <label class="adv-label" for="gen-rect-w">Width [mm] <span id="gen-val-rect-w">150</span></label>
+                        <input type="range" id="gen-rect-w" min="10" max="500" value="150">
+                    </div>
+                    <div class="adv-row">
+                        <label class="adv-label" for="gen-rect-h">Height [mm] <span id="gen-val-rect-h">100</span></label>
+                        <input type="range" id="gen-rect-h" min="10" max="500" value="100">
+                    </div>
+                    <div class="adv-row">
+                        <label class="adv-label" for="gen-rect-skew">Skew Angle [deg] <span id="gen-val-rect-skew">20</span></label>
+                        <input type="range" id="gen-rect-skew" min="0" max="45" value="20">
+                    </div>
+                    <div class="adv-row">
+                        <label class="adv-label" for="gen-rect-corner">Default Corner Radius [mm] <span id="gen-val-rect-corner">10</span></label>
+                        <input type="range" id="gen-rect-corner" min="0" max="100" value="10">
+                    </div>
+
+                    <div class="sub-label" style="margin-top: 10px;">Individual Corner Overrides:</div>
+                    <label class="toggle-row" for="gen-rect-c1-toggle">
+                        <span class="toggle-label">Corner 1 (Top Right)</span>
+                        <span class="toggle-switch"><input type="checkbox" id="gen-rect-c1-toggle"><span class="toggle-slider"></span></span>
+                    </label>
+                    <div id="gen-rect-c1-wrap" class="sub-control" style="display:none;">
+                        <div class="adv-row">
+                            <label class="adv-label" for="gen-rect-c1">Radius 1 [mm] <span id="gen-val-rect-c1">0</span></label>
+                            <input type="range" id="gen-rect-c1" min="0" max="100" value="0">
+                        </div>
+                    </div>
+
+                    <label class="toggle-row" for="gen-rect-c2-toggle">
+                        <span class="toggle-label">Corner 2 (Bottom Right)</span>
+                        <span class="toggle-switch"><input type="checkbox" id="gen-rect-c2-toggle"><span class="toggle-slider"></span></span>
+                    </label>
+                    <div id="gen-rect-c2-wrap" class="sub-control" style="display:none;">
+                        <div class="adv-row">
+                            <label class="adv-label" for="gen-rect-c2">Radius 2 [mm] <span id="gen-val-rect-c2">0</span></label>
+                            <input type="range" id="gen-rect-c2" min="0" max="100" value="0">
+                        </div>
+                    </div>
+
+                    <label class="toggle-row" for="gen-rect-c3-toggle">
+                        <span class="toggle-label">Corner 3 (Bottom Left)</span>
+                        <span class="toggle-switch"><input type="checkbox" id="gen-rect-c3-toggle"><span class="toggle-slider"></span></span>
+                    </label>
+                    <div id="gen-rect-c3-wrap" class="sub-control" style="display:none;">
+                        <div class="adv-row">
+                            <label class="adv-label" for="gen-rect-c3">Radius 3 [mm] <span id="gen-val-rect-c3">0</span></label>
+                            <input type="range" id="gen-rect-c3" min="0" max="100" value="0">
+                        </div>
+                    </div>
+
+                    <label class="toggle-row" for="gen-rect-c4-toggle">
+                        <span class="toggle-label">Corner 4 (Top Left)</span>
+                        <span class="toggle-switch"><input type="checkbox" id="gen-rect-c4-toggle"><span class="toggle-slider"></span></span>
+                    </label>
+                    <div id="gen-rect-c4-wrap" class="sub-control" style="display:none;">
+                        <div class="adv-row">
+                            <label class="adv-label" for="gen-rect-c4">Radius 4 [mm] <span id="gen-val-rect-c4">0</span></label>
+                            <input type="range" id="gen-rect-c4" min="0" max="100" value="0">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ELLIPSES -->
+                <div id="gen-tab-ellipse" class="gen-tab-pane">
+                    <div class="adv-row">
+                        <label class="adv-label" for="gen-ell-a">Diameter X [mm] <span id="gen-val-ell-a">150</span></label>
+                        <input type="range" id="gen-ell-a" min="10" max="500" value="150">
+                    </div>
+                    <label class="toggle-row" for="gen-ell-mode-toggle">
+                        <span class="toggle-label">Ellipse Mode (Independent Y)</span>
+                        <span class="toggle-switch"><input type="checkbox" id="gen-ell-mode-toggle"><span class="toggle-slider"></span></span>
+                    </label>
+                    <div id="gen-ell-b-wrap" class="sub-control" style="display:none;">
+                        <div class="adv-row">
+                            <label class="adv-label" for="gen-ell-b">Diameter Y [mm] <span id="gen-val-ell-b">100</span></label>
+                            <input type="range" id="gen-ell-b" min="10" max="500" value="100">
+                        </div>
+                    </div>
+                    <label class="toggle-row" for="gen-ell-stretch-toggle">
+                        <span class="toggle-label">Inner Section (Pill)</span>
+                        <span class="toggle-switch"><input type="checkbox" id="gen-ell-stretch-toggle"><span class="toggle-slider"></span></span>
+                    </label>
+                    <div id="gen-ell-stretch-wrap" class="sub-control" style="display:none;">
+                        <div class="adv-row">
+                            <label class="adv-label" for="gen-ell-stretch">Section Length [mm] <span id="gen-val-ell-stretch">50</span></label>
+                            <input type="range" id="gen-ell-stretch" min="1" max="300" value="50">
+                        </div>
+                    </div>
+                </div>
             </div>
-            <div class="cfg-row">
-                <label for="knife-tip-width">Knife Tip Width:</label>
-                <input type="number" id="knife-tip-width" class="cfg-input" value="1.00" step="0.1">
+
+            <div class="panel-section">
+                <h2>Global &amp; CAM Options</h2>
+                <label class="toggle-row" for="gen-pixel-toggle">
+                    <span class="toggle-label">Pixelated Mode</span>
+                    <span class="toggle-switch"><input type="checkbox" id="gen-pixel-toggle"><span class="toggle-slider"></span></span>
+                </label>
+                <div id="gen-pixel-wrap" class="sub-control" style="display:none;">
+                    <div class="adv-row">
+                        <label class="adv-label" for="gen-pixel-size">Pixel Size [mm] <span id="gen-val-pixel-size">8</span></label>
+                        <input type="range" id="gen-pixel-size" min="2" max="40" value="8">
+                    </div>
+                </div>
+
+                <div class="adv-row" style="margin-top: 10px;">
+                    <label class="adv-label" for="gen-thick">Extrusion / Material Thickness [mm] <span id="gen-val-thick">16</span></label>
+                    <input type="range" id="gen-thick" min="1" max="100" value="16">
+                </div>
+
+                <div class="cfg-card">
+                    <div class="cfg-row">
+                        <label for="gen-cut-depth">Cut Depth (from top):</label>
+                        <input type="number" id="gen-cut-depth" class="cfg-input" value="16" min="0" step="0.5">
+                    </div>
+                    <div class="cfg-row">
+                        <span class="muted-label">Target Z:</span>
+                        <span class="accent-val" id="gen-target-z-val">Z = 0.000 mm</span>
+                    </div>
+                    <div class="cfg-row">
+                        <label for="gen-margin-x">Panel Margin X (mm):</label>
+                        <input type="number" id="gen-margin-x" class="cfg-input" value="40" step="5">
+                    </div>
+                    <div class="cfg-row">
+                        <label for="gen-margin-y">Panel Margin Y (mm):</label>
+                        <input type="number" id="gen-margin-y" class="cfg-input" value="40" step="5">
+                    </div>
+                </div>
             </div>
-            <div class="cfg-row">
-                <label for="knife-max-width">Knife Maximum Width:</label>
-                <input type="number" id="knife-max-width" class="cfg-input" value="6.00" step="0.1">
+
+            <div class="panel-section">
+                <h2>Direct .nc &amp; CAD Export</h2>
+                <button class="btn btn-export" id="gen-preview-nc-btn">Generate &amp; Preview .nc (3D)</button>
+                <button class="btn" id="gen-download-nc-btn" style="margin-top: 8px;">Download .nc</button>
+                <button class="btn btn-secondary" id="gen-send-dxf-cam-btn" style="margin-top: 8px;">Edit in DXF CAM</button>
+                <div class="btn-row-2" style="margin-top: 8px;">
+                    <button type="button" class="btn btn-secondary" id="gen-download-dxf-btn">Download DXF</button>
+                    <button type="button" class="btn btn-secondary" id="gen-download-svg-btn">Download SVG</button>
+                </div>
+            </div>
+        </aside>
+
+        <div id="gen-main">
+            <div class="gen-previews-row">
+                <div class="gen-preview-card">
+                    <div class="gen-card-header">
+                        <span>2D Profile Preview</span>
+                        <span class="accent-val" id="gen-dims-label">0 × 0 mm</span>
+                    </div>
+                    <div id="gen-preview-2d" class="gen-preview-box"></div>
+                </div>
+                <div class="gen-preview-card">
+                    <div class="gen-card-header">
+                        <span>3D Extruded Preview</span>
+                        <span class="muted-label" id="gen-segs-label">0 segments</span>
+                    </div>
+                    <div id="gen-preview-3d" class="gen-preview-box">
+                        <canvas id="gen-canvas-3d"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="gen-gallery-card">
+                <div class="gen-card-header">
+                    <span>Classic Shapes Presets</span>
+                    <span class="muted-label">Click a preset to apply</span>
+                </div>
+                <div id="gen-presets-grid" class="gen-presets-grid"></div>
             </div>
         </div>
-
-        <div class="sub-label">Knife Visualisation:</div>
-        <div class="knife-mode-group" id="knife-mode-selector">
-            <button type="button" class="mode-btn active" data-mode="both">Both</button>
-            <button type="button" class="mode-btn" data-mode="orientation">Q1 Vector</button>
-            <button type="button" class="mode-btn" data-mode="rotation">Rotation Arc</button>
-        </div>
-    </div>
-
-    <div class="panel-section">
-        <h2>Selected Line</h2>
-        <div class="selected-line-meta">Line <span id="selected-line-num">-</span>:</div>
-        <div class="selected-line-box" id="selected-line-text">Click path in 3D...</div>
-        <button class="btn btn-secondary" id="copy-line-btn">Copy Line</button>
-    </div>
-
-    <div class="panel-section">
-        <h2>Quick Paste</h2>
-        <textarea id="gcode-text" placeholder="Paste G-code here..."></textarea>
-        <button class="btn btn-secondary" id="parse-text-btn" style="margin-top: 8px; width: 100%;">Visualize Code</button>
-    </div>
-
-    <div class="panel-section stats">
-        <h2>Path Statistics</h2>
-        Trajectory points: <span id="stat-points">0</span><br>
-        Rotations count (Q1): <span id="stat-rotations">0</span><br>
-        Min / Max Feedrate (F): <span id="stat-f">0 / 0</span><br>
-        Min / Max X: <span id="stat-x">0 / 0</span><br>
-        Min / Max Y: <span id="stat-y">0 / 0</span><br>
-        Z Depth (min/max): <span id="stat-z">0 / 0</span>
-    </div>
-
-    <div class="panel-section">
-        <details open>
-            <summary class="advanced-summary">Advanced Options</summary>
-            <div class="adv-card">
-                <h3>Toolpath Lines &amp; Markers</h3>
-                <div class="adv-row">
-                    <label for="feed-thickness-slider" class="adv-label">Cutting Path (Feed): <span id="feed-thickness-slider-val">2 px</span></label>
-                    <input type="range" id="feed-thickness-slider" min="0.5" max="4" step="0.5" value="2" data-unit=" px">
-                </div>
-                <div class="adv-row">
-                    <label for="air-thickness-slider" class="adv-label">Idle / Rapid (Air): <span id="air-thickness-slider-val">2 px</span></label>
-                    <input type="range" id="air-thickness-slider" min="0.5" max="4" step="0.5" value="2" data-unit=" px">
-                </div>
-                <div class="adv-row">
-                    <label for="short-thickness-slider" class="adv-label">Short Segments Path: <span id="short-thickness-slider-val">3 px</span></label>
-                    <input type="range" id="short-thickness-slider" min="0.5" max="8" step="0.5" value="3" data-unit=" px">
-                </div>
-                <div class="adv-row">
-                    <label for="arrow-size-slider" class="adv-label">Path Arrowhead Size: <span id="arrow-size-slider-val">8</span></label>
-                    <input type="range" id="arrow-size-slider" min="1" max="20" step="1" value="8" data-unit="">
-                </div>
-            </div>
-            <div class="adv-card">
-                <h3>Knife Vector (Q1 Orientation)</h3>
-                <div class="adv-row">
-                    <label for="vector-length-slider" class="adv-label">Vector Length: <span id="vector-length-slider-val">55 mm</span></label>
-                    <input type="range" id="vector-length-slider" min="5" max="150" step="1" value="55" data-unit=" mm">
-                </div>
-                <div class="adv-row">
-                    <label for="vector-thickness-slider" class="adv-label">Vector Thickness: <span id="vector-thickness-slider-val">3 px</span></label>
-                    <input type="range" id="vector-thickness-slider" min="1" max="10" step="0.5" value="3" data-unit=" px">
-                </div>
-                <div class="adv-row">
-                    <label for="vector-head-slider" class="adv-label">Arrowhead Scale: <span id="vector-head-slider-val">10</span></label>
-                    <input type="range" id="vector-head-slider" min="1" max="30" step="1" value="10" data-unit="">
-                </div>
-            </div>
-            <div class="adv-card">
-                <h3>Knife Rotation Arc (Q Transitions)</h3>
-                <div class="adv-row">
-                    <label for="arc-radius-slider" class="adv-label">Arc Radius: <span id="arc-radius-slider-val">30 mm</span></label>
-                    <input type="range" id="arc-radius-slider" min="5" max="150" step="1" value="30" data-unit=" mm">
-                </div>
-                <div class="adv-row">
-                    <label for="arc-thickness-slider" class="adv-label">Arc Thickness: <span id="arc-thickness-slider-val">3 px</span></label>
-                    <input type="range" id="arc-thickness-slider" min="1" max="10" step="0.5" value="3" data-unit=" px">
-                </div>
-                <div class="adv-row">
-                    <label for="arc-head-slider" class="adv-label">Arrowhead Scale: <span id="arc-head-slider-val">10</span></label>
-                    <input type="range" id="arc-head-slider" min="1" max="30" step="1" value="10" data-unit="">
-                </div>
-            </div>
-        </details>
-    </div>
-</div>
-
-<div id="viewer-container">
-    <div id="canvas-wrapper">
-        <canvas id="canvas3d"></canvas>
-
-        <div id="rotation-pad">
-            <div></div>
-            <button class="pad-btn" data-rotate-x="0" data-rotate-y="-15" title="Rotate Up">▲</button>
-            <div></div>
-            <button class="pad-btn" data-rotate-x="-15" data-rotate-y="0" title="Rotate Left">◄</button>
-            <button class="pad-btn" data-view="home" title="Reset View">⟲</button>
-            <button class="pad-btn" data-rotate-x="15" data-rotate-y="0" title="Rotate Right">►</button>
-            <div></div>
-            <button class="pad-btn" data-rotate-x="0" data-rotate-y="15" title="Rotate Down">▼</button>
-            <div></div>
-        </div>
-        <div id="plc-preview-panel">
-            <div class="plc-preview-header">
-                <span>PLC Preview</span>
-                <span class="plc-preview-dims">256×512</span>
-            </div>
-            <canvas id="plc-preview-canvas" width="256" height="512"></canvas>
-            <div class="plc-preview-meta" id="plc-preview-meta">No FEED_XY</div>
-        </div>
-    </div>
-
-    <div id="slider-bar">
-        <div class="slider-header">
-            <span>Range: Line <span id="slider-start-val" class="slider-val">0</span> to <span id="slider-end-val" class="slider-val">0</span></span>
-            <span class="slider-total">Total Lines: <span id="slider-total-val">0</span></span>
-        </div>
-        <div class="range-slider-container">
-            <div class="slider-track"></div>
-            <div class="slider-highlight" id="slider-highlight"></div>
-            <input type="range" id="range-start" min="0" max="100" value="0">
-            <input type="range" id="range-end" min="0" max="100" value="100">
-        </div>
-    </div>
-</div>
+    </section>
+</main>
 
 <div id="toast">Copied line!</div>
 

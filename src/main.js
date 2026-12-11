@@ -11,6 +11,8 @@ import { RangeSlider } from './ui/RangeSlider.js';
 import { FileLoader } from './ui/FileLoader.js';
 import { SidebarController } from './ui/SidebarController.js';
 import { PlcPreviewWidget } from './ui/PlcPreviewWidget.js';
+import { DxfCamController } from './ui/DxfCamController.js';
+import { GeneratorController } from './ui/GeneratorController.js';
 
 function getExportFileName(sourceName, includePlcMiniature = true) {
     if (!sourceName) {
@@ -23,8 +25,8 @@ function getExportFileName(sourceName, includePlcMiniature = true) {
     return includePlcMiniature ? `${cleanBase}-plc${ext}` : `${cleanBase}${ext}`;
 }
 
-function downloadTextFile(filename, content) {
-    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+function downloadTextFile(filename, content, mimeType = 'text/plain') {
+    const blob = new Blob([content], { type: `${mimeType};charset=utf-8` });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -37,7 +39,13 @@ function downloadTextFile(filename, content) {
 
 function initApp() {
     const state = createAppState();
+    const headerStatusEl = document.getElementById('header-status');
 
+    const setHeaderStatus = (msg) => {
+        if (headerStatusEl) headerStatusEl.textContent = msg;
+    };
+
+    // ==================== VISUALIZER CORE ====================
     const wrapper = document.getElementById('canvas-wrapper');
     const canvas = document.getElementById('canvas3d');
     const textarea = document.getElementById('gcode-text');
@@ -73,11 +81,16 @@ function initApp() {
     });
 
     let interactionManager = null;
+    let dxfCamController = null;
+    let generatorController = null;
 
     function loadAndRenderGCode(gcodeText, fileName) {
         state.gcode.rawText = gcodeText;
         if (typeof fileName === 'string') {
             state.gcode.fileName = fileName;
+        }
+        if (textarea.value !== gcodeText) {
+            textarea.value = gcodeText;
         }
 
         const parsed = parseGCodeText(gcodeText, {
@@ -105,6 +118,26 @@ function initApp() {
             sceneManager.frameBounds(parsed.bounds, 'top');
             sidebar.updateStats(parsed.stats);
         }
+
+        if (state.gcode.fileName) {
+            setHeaderStatus(`G-Code: ${state.gcode.fileName} (${parsed.totalLines} lines)`);
+        }
+    }
+
+    function exportGCodeFile(rawGcode, fileName, airThresholdOverride) {
+        const parsed = parseGCodeText(rawGcode, {
+            airThreshold: airThresholdOverride ?? state.panel.airThreshold,
+            knifeHeight: state.knife.height,
+            knifeTipWidth: state.knife.tipWidth,
+            knifeMaxWidth: state.knife.maxWidth,
+        });
+        const includePlcMiniature = state.export.includePlcMiniature;
+        const exportedContent = buildExportGCode(rawGcode, parsed.segments, {
+            includePlcMiniature,
+        });
+        const exportName = getExportFileName(fileName, includePlcMiniature);
+        downloadTextFile(exportName, exportedContent);
+        sidebar.showToast(`Exported: ${exportName}`);
     }
 
     const sidebar = new SidebarController({
@@ -116,6 +149,14 @@ function initApp() {
             if (textarea.value.trim()) {
                 loadAndRenderGCode(textarea.value);
             }
+        },
+        onSharedConfigChange: (kind) => {
+            if (kind === 'knife') {
+                state.postProcessor.knifeHeight = state.knife.height;
+                state.postProcessor.knifeWidthTop = state.knife.maxWidth;
+                state.postProcessor.knifeWidthBottom = state.knife.tipWidth;
+            }
+            dxfCamController?.syncFromSharedState();
         },
     });
 
@@ -135,6 +176,7 @@ function initApp() {
         onToast: (msg) => sidebar.showToast(msg),
     });
 
+    // Export G-Code button & PLC miniature toggle
     const exportBtn = document.getElementById('export-gcode-btn');
     const exportPlcToggle = document.getElementById('export-plc-toggle');
     if (exportPlcToggle) {
@@ -147,7 +189,7 @@ function initApp() {
     exportBtn.addEventListener('click', () => {
         const rawText = state.gcode.rawText || textarea.value;
         if (!rawText.trim() || !state.gcode.lastParsed) {
-            sidebar.showToast('Najpierw wczytaj lub wklej G-code.');
+            sidebar.showToast('Load or paste G-code first.');
             return;
         }
         const includePlcMiniature = state.export.includePlcMiniature;
@@ -156,7 +198,106 @@ function initApp() {
         });
         const exportName = getExportFileName(state.gcode.fileName, includePlcMiniature);
         downloadTextFile(exportName, exportedContent);
-        sidebar.showToast(`Wyeksportowano: ${exportName}`);
+        sidebar.showToast(`Exported: ${exportName}`);
+    });
+
+    // ==================== WORKSPACE SWITCHER ====================
+    const workspaceTabs = document.querySelectorAll('#workspace-tabs .workspace-tab');
+    const workspaceSections = {
+        visualizer: document.getElementById('workspace-visualizer'),
+        'dxf-cam': document.getElementById('workspace-dxf-cam'),
+        generator: document.getElementById('workspace-generator'),
+    };
+
+    function switchWorkspace(target) {
+        if (!workspaceSections[target]) return;
+        const prev = state.activeWorkspace;
+        state.activeWorkspace = target;
+
+        workspaceTabs.forEach((btn) => {
+            btn.classList.toggle('active', btn.dataset.workspace === target);
+        });
+        Object.entries(workspaceSections).forEach(([key, sec]) => {
+            sec.classList.toggle('active', key === target);
+        });
+
+        if (prev === 'generator' && target !== 'generator') {
+            generatorController?.onDeactivate();
+        }
+
+        if (target === 'visualizer') {
+            requestAnimationFrame(() => sceneManager.handleResize());
+        } else if (target === 'dxf-cam') {
+            dxfCamController?.onActivate();
+        } else if (target === 'generator') {
+            generatorController?.onActivate();
+        }
+    }
+
+    workspaceTabs.forEach((btn) => {
+        btn.addEventListener('click', () => switchWorkspace(btn.dataset.workspace));
+    });
+
+    // ==================== WORKSPACE 2: DXF CAM EDITOR ====================
+    dxfCamController = new DxfCamController({
+        state,
+        onGeneratePreview: (gcode, fileName) => {
+            switchWorkspace('visualizer');
+            loadAndRenderGCode(gcode, fileName);
+            sidebar.showToast(`Generated ${fileName} — previewing in 3D`);
+        },
+        onDownloadNc: (gcode, fileName) => {
+            exportGCodeFile(gcode, fileName);
+        },
+        onStockTopChange: () => {
+            sidebar.syncInputsFromState();
+            if (textarea.value.trim()) {
+                loadAndRenderGCode(textarea.value);
+            }
+        },
+        onKnifeDimensionsChange: () => {
+            sidebar.syncInputsFromState();
+            if (textarea.value.trim()) {
+                loadAndRenderGCode(textarea.value);
+            }
+        },
+        onToast: (msg) => sidebar.showToast(msg),
+    });
+
+    // ==================== WORKSPACE 3: SHAPE GENERATOR ====================
+    generatorController = new GeneratorController({
+        state,
+        onPreviewNc: (gcode, fileName, stockTopZ) => {
+            if (typeof stockTopZ === 'number' && stockTopZ > 0) {
+                state.panel.airThreshold = stockTopZ;
+                sidebar.syncInputsFromState();
+                dxfCamController.syncFromSharedState();
+            }
+            switchWorkspace('visualizer');
+            loadAndRenderGCode(gcode, fileName);
+            sidebar.showToast(`Generated ${fileName} — previewing in 3D`);
+        },
+        onDownloadNc: (gcode, fileName, stockTopZ) => {
+            exportGCodeFile(gcode, fileName, stockTopZ);
+        },
+        onDownloadTextFile: downloadTextFile,
+        onSendToDxfCam: (model, fileName, opts) => {
+            if (opts?.stockTopZ) {
+                state.panel.airThreshold = opts.stockTopZ;
+                sidebar.syncInputsFromState();
+            }
+            if (opts?.globalDepth !== undefined) {
+                state.dxfCam.globalDepth = opts.globalDepth;
+            }
+            dxfCamController.loadContourModel(model, fileName, {
+                offsetX: opts?.offsetX || 0,
+                offsetY: opts?.offsetY || 0,
+            });
+            switchWorkspace('dxf-cam');
+            setHeaderStatus(`DXF CAM: ${fileName}`);
+            sidebar.showToast(`Sent ${fileName} to DXF CAM Editor`);
+        },
+        onToast: (msg) => sidebar.showToast(msg),
     });
 
     sceneManager.start();

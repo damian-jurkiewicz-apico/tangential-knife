@@ -3,12 +3,13 @@
  * advanced visual sliders, selected line display, stats display, and toast notifications.
  */
 export class SidebarController {
-    constructor({ state, sceneManager, panelMesh, toolpathBuilder, onReparse }) {
+    constructor({ state, sceneManager, panelMesh, toolpathBuilder, onReparse, onSharedConfigChange }) {
         this.state = state;
         this.sceneManager = sceneManager;
         this.panelMesh = panelMesh;
         this.toolpathBuilder = toolpathBuilder;
         this.onReparse = onReparse;
+        this.onSharedConfigChange = onSharedConfigChange;
         this.toastTimeout = null;
 
         this._bindCameraControls();
@@ -16,6 +17,21 @@ export class SidebarController {
         this._bindKnifeModeSelector();
         this._bindAdvancedSliders();
         this._bindSelectedLineCopy();
+    }
+
+    syncInputsFromState() {
+        document.getElementById('panel-width').value = String(this.state.panel.width);
+        document.getElementById('panel-length').value = String(this.state.panel.length);
+        document.getElementById('air-threshold').value = String(this.state.panel.airThreshold);
+        document.getElementById('knife-height').value = String(this.state.knife.height);
+        document.getElementById('knife-tip-width').value = String(this.state.knife.tipWidth);
+        document.getElementById('knife-max-width').value = String(this.state.knife.maxWidth);
+
+        this.panelMesh.update({
+            width: this.state.panel.width,
+            length: this.state.panel.length,
+            height: this.state.panel.airThreshold,
+        });
     }
 
     showToast(msg) {
@@ -108,12 +124,14 @@ export class SidebarController {
 
         airThresholdInput.addEventListener('input', () => {
             this._syncPanelState();
+            this.onSharedConfigChange?.('panel');
             this.onReparse();
         });
 
         ['knife-height', 'knife-tip-width', 'knife-max-width'].forEach((id) => {
             document.getElementById(id).addEventListener('input', () => {
                 this._syncKnifeState();
+                this.onSharedConfigChange?.('knife');
                 this.onReparse();
             });
         });
